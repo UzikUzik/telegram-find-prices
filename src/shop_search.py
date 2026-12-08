@@ -4,7 +4,7 @@ Search products by name in the shops whose search page can be read, to track one
 - Coolblue: its search page lists the results as JSON-LD (ItemList of Products, with their price).
 - Alternate: product boxes (<a class="productBox">) with the name, its variant (colour, storage) and the price.
 
-Tweakers is left out: from a server it answers its search with a cookie-consent redirect. Accessories (cases,
+Tweakers is left out: its search fails from Railway. Accessories (cases,
 screen protectors, chargers...) are dropped unless the query asks for one. Only our own search URLs are requested,
 on the shops' hosts (shop_prices.get_page).
 """
