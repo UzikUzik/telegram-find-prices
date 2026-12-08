@@ -69,8 +69,9 @@ async def test_open_shows_the_card_in_place(monkeypatch, db_session_factory):
     await bot.bot_client.press(event)
 
     [(text, buttons)] = event.edits
-    assert text.startswith("<b>airpods &lt;pro&gt; 3</b>\n" + t("card_no_target", "en"))
-    assert buttons == ["prod:chart:7", "prod:check:7", "prod:target:7", "prod:del:7", "prod:list"]
+    assert text.startswith("<b>airpods &lt;pro&gt; 3</b>\n"
+                           + t("card_no_target", "en", mode=t("alert_mode_drop", "en")))
+    assert buttons == ["prod:chart:7", "prod:check:7", "prod:target:7", "prod:alerts:7", "prod:del:7", "prod:list"]
 
 
 async def test_card_from_an_alert_is_a_new_message(monkeypatch, db_session_factory):
@@ -81,7 +82,8 @@ async def test_card_from_an_alert_is_a_new_message(monkeypatch, db_session_facto
     await bot.bot_client.press(event)
 
     assert event.edits == []
-    assert event.reply_buttons == [["prod:chart:7", "prod:check:7", "prod:target:7", "prod:del:7", "prod:list"]]
+    assert event.reply_buttons == [["prod:chart:7", "prod:check:7", "prod:target:7", "prod:alerts:7", "prod:del:7",
+                                    "prod:list"]]
 
 
 async def test_back_shows_the_list(monkeypatch, db_session_factory):
@@ -210,3 +212,39 @@ async def test_remove_asks_then_deletes(monkeypatch, db_session_factory):
     with db_session_factory() as session:
         assert session.get(Product, 7) is None
         assert session.query(ShopLink).count() == 0
+
+
+async def test_card_with_a_target_has_no_alert_modes(monkeypatch, db_session_factory):
+    _seed(db_session_factory, target=200.0)
+    bot = registered_bot(monkeypatch, db_session_factory)
+    event = button_event("prod:open:7", user_id=1)
+
+    await bot.bot_client.press(event)
+
+    assert "prod:alerts:7" not in event.edits[0][1]
+
+
+async def test_alerts_button_cycles_the_alert_mode(monkeypatch, db_session_factory):
+    _seed(db_session_factory)
+    bot = registered_bot(monkeypatch, db_session_factory)
+    modes = []
+    for _ in range(4):
+        event = button_event("prod:alerts:7", user_id=1)
+        await bot.bot_client.press(event)
+        with db_session_factory() as session:
+            modes.append(session.get(Product, 7).alert_mode)
+
+    assert modes == ["drop5", "drop10", "low", "drop"]
+    assert event.answers == [t("alert_mode_drop", "en")]
+    assert t("card_no_target", "en", mode=t("alert_mode_drop", "en")) in event.edits[0][0]
+
+
+def test_card_shows_out_of_stock(db_session_factory):
+    _seed(db_session_factory)
+    with db_session_factory() as session:
+        session.get(ShopLink, 3).available = False
+        session.commit()
+        product = session.get(Product, 7)
+        links = session.query(ShopLink).filter_by(product_id=7).all()
+
+    assert f'Coolblue</a>: €229.00{t("card_out_of_stock", "en")}' in card_text(product, links, "en", NOW)

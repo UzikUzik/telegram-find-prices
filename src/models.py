@@ -123,6 +123,7 @@ class Product(Base):
     target_price = Column(Float, nullable=True)
     category = Column(String, nullable=True)
     asin = Column(String, nullable=True)  # Amazon product: a post linking to it matches even without the keywords
+    alert_mode = Column(String, nullable=False, default="drop", server_default="drop")  # AlertMode: which shop price changes notify, without a target
     added_at = Column(String, nullable=False,
                       default=lambda: datetime.now(timezone.utc).isoformat())
 
@@ -144,8 +145,17 @@ class ShopLink(Base):
     last_price = Column(Float, nullable=True)
     last_checked_at = Column(String, nullable=True)
     last_error = Column(String, nullable=True)
+    available = Column(Boolean, nullable=True)  # In stock at the last check; None when the page doesn't say
     added_at = Column(String, nullable=False,
                       default=lambda: datetime.now(timezone.utc).isoformat())
+
+
+class AlertMode(StrEnum):
+    """Which price changes of a product without a target price notify its user (a target overrides them)."""
+    DROP = "drop"  # Any drop
+    DROP_5 = "drop5"  # A drop of at least 5%
+    DROP_10 = "drop10"  # A drop of at least 10%
+    LOW = "low"  # Only the lowest cheapest-across-shops price of the last 90 days
 
 
 class MatchSource(StrEnum):

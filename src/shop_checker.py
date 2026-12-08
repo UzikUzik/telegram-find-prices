@@ -10,7 +10,8 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import sessionmaker
 from telethon import TelegramClient
 
-from models import MatchSource, PriceHistory, Product, ShopLink, User
+from models import AlertMode, MatchSource, PriceHistory, Product, ShopLink, User
+from price_chart import RECENT_DAYS, load_series, price_stats
 from product_cards import notification_buttons
 from shop_prices import ShopPageError, ShopPrice, fetch_price
 from translations import DEFAULT_LANGUAGE, t
@@ -18,14 +19,23 @@ from translations import DEFAULT_LANGUAGE, t
 log = logging.getLogger(__name__)
 
 
-def should_notify(new_price: float, last_price: float | None, target_price: float | None) -> bool:
-    """A changed price is worth a notification when it reaches the target, or, without a target, when it drops."""
+_MIN_DROP = {AlertMode.DROP_5: 0.05, AlertMode.DROP_10: 0.10}
+
+
+def should_notify(new_price: float, last_price: float | None, target_price: float | None,
+                  mode: str = AlertMode.DROP, recent_low: bool = False) -> bool:
+    """A changed price is worth a notification when it reaches the target, or, without a target, when it drops as
+    the product's alert mode asks: by any amount, by 5 or 10%, or to the lowest price of the last 90 days."""
     if last_price is not None and new_price == last_price:
         return False
     if target_price is not None:
         # Once at or below target, notify again only when it drops further
         return new_price <= target_price and (last_price is None or new_price < last_price or last_price > target_price)
-    return last_price is not None and new_price < last_price
+    if last_price is None or new_price >= last_price:
+        return False
+    if mode == AlertMode.LOW:
+        return recent_low
+    return (last_price - new_price) / last_price >= _MIN_DROP.get(mode, 0.0) - 1e-9
 
 
 class ShopPriceChecker:
@@ -86,22 +96,31 @@ class ShopPriceChecker:
             product = session.get(Product, link.product_id) if link else None
             if link is None or product is None:
                 return
-            last_price = link.last_price
+            last_price, was_available = link.last_price, link.available
             link.last_price, link.last_checked_at, link.last_error = found.price, now, None
+            link.available = found.available
             if found.price != last_price:
                 session.add(PriceHistory(
                     product_id=product.id, user_id=link.user_id, price=found.price, channel=link.shop,
                     message_text=found.name or product.name, message_link=link.url, source=MatchSource.SHOP,
                 ))
             session.commit()
-            notify = should_notify(found.price, last_price, product.target_price)
-            user = session.get(User, link.user_id) if notify else None
+            dropped = last_price is not None and found.price < last_price
+            recent_low = dropped and self._recent_low(product.id, found.price)
+            notify = should_notify(found.price, last_price, product.target_price, product.alert_mode, recent_low)
+            back_in_stock = was_available is False and found.available is True
+            user = session.get(User, link.user_id) if notify or back_in_stock else None
             if user is None or user.paused:
                 return
             lang = user.lang_code or DEFAULT_LANGUAGE
-            key = "shop_price_drop" if last_price is not None and found.price < last_price else "shop_price_target"
-            text = t(key, lang, product=product.name, shop=link.shop, price=found.price,
-                     old_price=last_price or 0.0, url=link.url)
+            fields = dict(product=product.name, shop=link.shop, price=found.price, old_price=last_price or 0.0,
+                          url=link.url, percent=round(100 * (1 - found.price / last_price)) if dropped else 0)
+            if back_in_stock:
+                text = t("shop_back_in_stock", lang, **fields)
+            else:
+                text = t("shop_price_drop" if dropped else "shop_price_target", lang, **fields)
+            if recent_low and (notify or back_in_stock):
+                text += "\n" + t("shop_recent_low", lang, days=RECENT_DAYS)
             uid, product_id = user.user_id, product.id
         try:
             await self.bot_client.send_message(uid, text, link_preview=False,
@@ -109,3 +128,8 @@ class ShopPriceChecker:
             log.info("Shop price notification sent to user_id=%s (link %s, %.2f)", uid, link_id, found.price)
         except Exception as e:
             log.error("Error sending shop price notification to %s: %s", uid, e)
+
+    def _recent_low(self, product_id: int, price: float) -> bool:
+        """Whether a shop's new price makes the product's cheapest price the lowest of the last RECENT_DAYS."""
+        stats = price_stats(load_series(self._session_factory, product_id), datetime.now(timezone.utc))
+        return stats is not None and stats.lowest_recent and stats.now.price == price

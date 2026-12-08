@@ -53,6 +53,7 @@ class ShopPrice:
     price: float
     currency: str | None
     offer_count: int | None = None  # Aggregated offers (Tweakers): how many shops sell it
+    available: bool | None = None  # In stock; None when the page doesn't say
 
 
 def shop_of(url: str) -> str | None:
@@ -206,6 +207,24 @@ def _offer_price(offers) -> tuple[float | None, str | None, int | None]:
     return best
 
 
+_IN_STOCK = {"instock", "limitedavailability", "onlineonly", "instoreonly", "preorder", "presale"}
+_OUT_OF_STOCK = {"outofstock", "soldout", "discontinued", "backorder"}
+
+
+def availability(offers) -> bool | None:
+    """Whether a Product's own offers say it can be bought: True if any is in stock, False if all that say are out
+    of stock, None if none says. schema.org values may be full URLs ("https://schema.org/InStock")."""
+    states = []
+    for offer in offers if isinstance(offers, list) else [offers]:
+        if isinstance(offer, dict) and isinstance(offer.get("availability"), str):
+            value = offer["availability"].rstrip("/").rsplit("/", 1)[-1].lower()
+            if value in _IN_STOCK:
+                return True
+            if value in _OUT_OF_STOCK:
+                states.append(False)
+    return False if states else None
+
+
 def extract_price(html: str, shop: str, url: str) -> ShopPrice:
     """The product's name and lowest offered price from the page's JSON-LD."""
     parser = _JsonLdScripts()
@@ -221,7 +240,8 @@ def extract_price(html: str, shop: str, url: str) -> ShopPrice:
             price, currency, count = _offer_price(node["offers"])
             if price is not None:
                 name = node.get("name")
-                return ShopPrice(shop, url, name.strip() if isinstance(name, str) else None, price, currency, count)
+                return ShopPrice(shop, url, name.strip() if isinstance(name, str) else None, price, currency, count,
+                                 availability(node["offers"]))
     raise ShopPageError("no price found on the page")
 
 

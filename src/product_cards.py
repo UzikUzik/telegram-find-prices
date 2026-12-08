@@ -17,7 +17,7 @@ from sqlalchemy.orm import sessionmaker
 from telethon import Button, events
 
 from command_context import CommandContext
-from models import Product, ShopLink
+from models import AlertMode, Product, ShopLink
 from price_parser import parse_target_price
 from prompts import SKIP_KEYWORDS, conversation
 from translations import t
@@ -32,6 +32,7 @@ class Action(StrEnum):
     CHART = "chart"
     CHECK = "check"
     TARGET = "target"
+    ALERTS = "alerts"  # Next alert mode, in place
     REMOVE = "del"
     REMOVE_CONFIRMED = "delok"
 
@@ -50,13 +51,14 @@ def product_list_buttons(products: list[Product]) -> list[list[Button]]:
     return [[Button.inline(_short(p.name), data(Action.OPEN, p.id))] for p in products]
 
 
-def card_buttons(product_id: int, lang: str, has_links: bool) -> list[list[Button]]:
+def card_buttons(product_id: int, lang: str, has_links: bool, has_target: bool = False) -> list[list[Button]]:
     rows = []
     if has_links:
         rows.append([Button.inline(t("button_chart", lang), data(Action.CHART, product_id)),
                      Button.inline(t("button_check", lang), data(Action.CHECK, product_id))])
-    rows.append([Button.inline(t("button_target", lang), data(Action.TARGET, product_id)),
-                 Button.inline(t("button_remove", lang), data(Action.REMOVE, product_id))])
+    rows.append([Button.inline(t("button_target", lang), data(Action.TARGET, product_id))]
+                + ([] if has_target else [Button.inline(t("button_alerts", lang), data(Action.ALERTS, product_id))]))
+    rows.append([Button.inline(t("button_remove", lang), data(Action.REMOVE, product_id))])
     rows.append([Button.inline(t("button_back", lang), data(Action.LIST))])
     return rows
 
@@ -103,7 +105,7 @@ def _ago(value: str | None, now: datetime, lang: str) -> str:
 def card_text(product: Product, links: list[ShopLink], lang: str, now: datetime) -> str:
     """The product's card, in HTML: target, then each shop's last price, cheapest first, linked to its page."""
     target = (t("card_target", lang, price=product.target_price) if product.target_price is not None
-              else t("card_no_target", lang))
+              else t("card_no_target", lang, mode=t(f"alert_mode_{product.alert_mode or AlertMode.DROP}", lang)))
     lines = [f"<b>{html.escape(product.name)}</b>", target, ""]
     priced = sorted(links, key=lambda link: (link.last_price is None, link.last_price or 0, link.shop))
     for i, link in enumerate(priced):
@@ -111,7 +113,8 @@ def card_text(product: Product, links: list[ShopLink], lang: str, now: datetime)
         price = f"€{link.last_price:.2f}" if link.last_price is not None else t("no_price", lang)
         mark = " ⭐" if i == 0 and link.last_price is not None and len(priced) > 1 else ""
         error = " ⚠️" + t("shop_link_error", lang) if link.last_error else ""
-        lines.append(f"{shop}: {price}{mark}{html.escape(error)}")
+        stock = t("card_out_of_stock", lang) if link.available is False else ""
+        lines.append(f"{shop}: {price}{mark}{html.escape(stock + error)}")
     if links:
         last = max((link.last_checked_at for link in links if link.last_checked_at), default=None)
         lines += ["", t("card_checked", lang, ago=_ago(last, now, lang))]
@@ -172,7 +175,7 @@ class ProductCards:
             return
         product, links = found
         text = card_text(product, links, ctx.lang, datetime.now(timezone.utc))
-        buttons = card_buttons(product.id, ctx.lang, bool(links))
+        buttons = card_buttons(product.id, ctx.lang, bool(links), product.target_price is not None)
         if edit:
             await event.edit(text, buttons=buttons, parse_mode="html", link_preview=False)
         else:
@@ -207,6 +210,16 @@ class ProductCards:
         elif action is Action.TARGET:
             await event.answer()
             await self._ask_target(event, ctx, product_id)
+        elif action is Action.ALERTS:
+            modes = list(AlertMode)
+            with self._session_factory() as session:
+                product = session.get(Product, product_id)
+                current = modes.index(product.alert_mode) if product.alert_mode in modes else 0
+                product.alert_mode = modes[(current + 1) % len(modes)]
+                session.commit()
+                mode = product.alert_mode
+            await event.answer(t(f"alert_mode_{mode}", ctx.lang))
+            await self._show_card(event, ctx, product_id, edit=True)
         elif action is Action.REMOVE:
             await event.answer()
             product, _ = self._own_product(ctx.user_id, product_id)

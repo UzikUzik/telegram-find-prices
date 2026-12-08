@@ -162,7 +162,7 @@ async def test_check_price_drop_notifies_and_records(monkeypatch, db_session_fac
 
     [(uid, text, buttons)] = bot_client.sent
     assert (uid, text) == (1, t("shop_price_drop", "en", product="airpods pro 3", shop="Coolblue", price=199.0,
-                                old_price=211.0, url=COOLBLUE))
+                                old_price=211.0, url=COOLBLUE, percent=6))
     assert button_data(buttons) == ["prod:chart:7", "prod:card:7"]
     with db_session_factory() as session:
         assert session.get(ShopLink, 3).last_price == 199.0

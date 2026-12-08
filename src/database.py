@@ -63,6 +63,16 @@ def run_migrations():
             if "asin" not in cols:
                 conn.execute(text("ALTER TABLE products ADD COLUMN asin VARCHAR"))
                 log.info("Migration: added column products.asin")
+            if "alert_mode" not in cols:
+                conn.execute(text("ALTER TABLE products ADD COLUMN alert_mode VARCHAR NOT NULL DEFAULT 'drop'"))
+                log.info("Migration: added column products.alert_mode")
+
+        # shop_links.available
+        if "shop_links" in inspector.get_table_names():
+            cols = [c["name"] for c in inspector.get_columns("shop_links")]
+            if "available" not in cols:
+                conn.execute(text("ALTER TABLE shop_links ADD COLUMN available BOOLEAN"))
+                log.info("Migration: added column shop_links.available")
 
         # channels.title
         if "channels" in inspector.get_table_names():
