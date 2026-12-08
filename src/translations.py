@@ -92,6 +92,19 @@ MESSAGES = {
         "history_empty": "No matches found for '{product}'.",
         "history_header": "History for '{product}' (last {count} matches):",
 
+        # /chart
+        "command_chart": "Price chart and lowest/highest prices of a product",
+        "chart_no_products": "You don't track any shop page yet. Use /track to add one.",
+        "chart_prompt": "Which product's chart do you want to see?\n{items}\n\n/cancel to abort",
+        "chart_empty": "No prices recorded for '{product}' yet.",
+        "chart_title": "{product}\nTracked since {since}. Cheapest price across shops:",
+        "chart_now": "Now: €{price:.2f} at {shop}",
+        "chart_lowest": "Lowest: €{price:.2f} at {shop} ({date})",
+        "chart_highest": "Highest: €{price:.2f} at {shop} ({date})",
+        "chart_average": "Average: €{price:.2f}",
+        "chart_target": "Your target: €{price:.2f}",
+        "chart_lowest_recent": "🔥 Lowest price in {days} days (or since tracking began)",
+
         # /pause & /resume
         "paused": "Notifications paused. Use /resume to reactivate.",
         "resumed": "Notifications reactivated!",
@@ -243,6 +256,19 @@ MESSAGES = {
         "history_prompt": "Di quale prodotto vuoi vedere lo storico?\n{items}\n\n/annulla per annullare",
         "history_empty": "Nessuna corrispondenza trovata per '{product}'.",
         "history_header": "Storico per '{product}' (ultime {count} corrispondenze):",
+
+        # /chart
+        "command_chart": "Grafico dei prezzi e prezzi minimi/massimi di un prodotto",
+        "chart_no_products": "Non segui ancora nessuna pagina di un negozio. Usa /track per aggiungerne una.",
+        "chart_prompt": "Di quale prodotto vuoi vedere il grafico?\n{items}\n\n/annulla per annullare",
+        "chart_empty": "Nessun prezzo registrato per '{product}' finora.",
+        "chart_title": "{product}\nSeguito dal {since}. Prezzo più basso tra i negozi:",
+        "chart_now": "Ora: €{price:.2f} su {shop}",
+        "chart_lowest": "Minimo: €{price:.2f} su {shop} ({date})",
+        "chart_highest": "Massimo: €{price:.2f} su {shop} ({date})",
+        "chart_average": "Media: €{price:.2f}",
+        "chart_target": "Il tuo obiettivo: €{price:.2f}",
+        "chart_lowest_recent": "🔥 Prezzo più basso degli ultimi {days} giorni (o da quando è seguito)",
 
         # /pause & /resume
         "paused": "Notifiche in pausa. Usa /resume per riattivare.",

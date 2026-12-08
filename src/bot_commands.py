@@ -2,12 +2,15 @@
 Bot command handlers for Telegram bot interactions.
 """
 
+import asyncio
+import io
 import logging
 import re
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from enum import StrEnum
 from typing import Optional
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import sessionmaker
@@ -34,6 +37,7 @@ from models import (
     ShopLink,
     User,
 )
+from price_chart import RECENT_DAYS, PriceStats, load_series, price_stats, render_chart
 from price_parser import parse_target_price
 from prompts import NO_KEYWORDS, SKIP_KEYWORDS, YES_KEYWORDS, conversation
 from shop_prices import SHOPS, ShopPageError, fetch_price, first_shop_url
@@ -101,6 +105,25 @@ def _command_argument(event) -> str:
     """The text after the command ('/watch <link>'): it answers the command's first question. '' if none."""
     parts = (event.raw_text or "").split(maxsplit=1)
     return parts[1].strip() if len(parts) > 1 else ""
+
+
+def chart_caption(product: Product, stats: PriceStats, tz: tzinfo, lang: str) -> str:
+    """Keepa-style summary of the cheapest price across shops."""
+    def day(at: datetime) -> str:
+        return at.astimezone(tz).strftime("%-d %b %Y")
+
+    lines = [
+        t("chart_title", lang, product=product.name, since=day(stats.since)),
+        t("chart_now", lang, price=stats.now.price, shop=stats.now.shop),
+        t("chart_lowest", lang, price=stats.lowest.price, shop=stats.lowest.shop, date=day(stats.lowest.at)),
+        t("chart_highest", lang, price=stats.highest.price, shop=stats.highest.shop, date=day(stats.highest.at)),
+        t("chart_average", lang, price=stats.average),
+    ]
+    if product.target_price is not None:
+        lines.append(t("chart_target", lang, price=product.target_price))
+    if stats.lowest_recent:
+        lines.append(t("chart_lowest_recent", lang, days=RECENT_DAYS))
+    return "\n".join(lines)
 
 
 CommandFlow = Callable[[events.NewMessage.Event, CommandContext], Awaitable[None]]
@@ -232,6 +255,20 @@ class BotCommands:
             return flow
 
         return register
+
+    async def send_chart(self, event, lang: str, product: Product) -> None:
+        """Reply with the product's price chart and its statistics as the caption."""
+        series = load_series(self._session_factory, product.id)
+        now = datetime.now(timezone.utc)
+        stats = price_stats(series, now)
+        if stats is None:
+            await event.respond(t("chart_empty", lang, product=product.name))
+            return
+        tz = ZoneInfo(Config.TIMEZONE)
+        png = await asyncio.to_thread(render_chart, product.name, series, now, product.target_price, tz)
+        photo = io.BytesIO(png)
+        photo.name = "chart.png"
+        await event.respond(chart_caption(product, stats, tz, lang), file=photo)
 
     async def publish_commands(self) -> None:
         """Set the command menu users see in private chats to the registered commands, in every language.
@@ -609,6 +646,25 @@ class BotCommands:
                     link_str = " link" if e.message_link else ""
                     lines.append(f"  {date_str} | {price_str} | {e.channel}{link_str}")
                 await event.respond("\n".join(lines))
+
+        @self._command("chart")
+        async def chart_command(event, ctx):
+
+            with self._session_factory() as session:
+                tracked = (session.query(Product).filter_by(user_id=ctx.user_id)
+                           .filter(Product.id.in_(session.query(ShopLink.product_id))).order_by(Product.id).all())
+            if not tracked:
+                await event.respond(t("chart_no_products", ctx.lang))
+                return
+            if len(tracked) == 1:
+                chosen = tracked[0]
+            else:
+                async with conversation(event, ctx, "/chart") as ask:
+                    chosen = await ask.pick("chart_prompt", [(p.name, p) for p in tracked])
+                if chosen is None:
+                    return
+            log.info("/chart '%s' from user_id=%s", chosen.name, ctx.user_id)
+            await self.send_chart(event, ctx.lang, chosen)
 
         @self._command("pause")
         async def pause_command(event, ctx):
