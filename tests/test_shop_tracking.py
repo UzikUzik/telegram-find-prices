@@ -9,7 +9,7 @@ import shop_checker
 from models import MatchSource, PriceHistory, Product, ShopLink, User
 from shop_checker import ShopPriceChecker, should_notify
 from shop_prices import ShopPageError, ShopPrice
-from tests.fakes import FakeBotClient, conversation_event, registered_bot
+from tests.fakes import FakeBotClient, button_data, conversation_event, registered_bot
 from translations import t
 
 COOLBLUE = "https://www.coolblue.be/nl/product/977265/apple-airpods-pro-3.html"
@@ -127,7 +127,9 @@ async def test_list_products_shows_shop_prices_cheapest_first(monkeypatch, db_se
     await bot.bot_client.dispatch("/list_products", event)
 
     assert event.replies == [t("your_products", "en", products="1. airpods pro 3 (any price)\n"
-                               f"    205.00 Krëfel{t('shop_link_error', 'en')}\n    211.00 Coolblue")]
+                               f"    205.00 Krëfel{t('shop_link_error', 'en')}\n    211.00 Coolblue")
+                             + "\n\n" + t("products_tap", "en")]
+    assert event.reply_buttons == [["prod:open:7"]]
 
 
 def test_channel_commands_off_without_user_client(monkeypatch, db_session_factory):
@@ -158,8 +160,10 @@ async def test_check_price_drop_notifies_and_records(monkeypatch, db_session_fac
 
     await ShopPriceChecker(bot_client, db_session_factory, pause_seconds=(0, 0)).check_all()
 
-    assert bot_client.sent == [(1, t("shop_price_drop", "en", product="airpods pro 3", shop="Coolblue", price=199.0,
-                                     old_price=211.0, url=COOLBLUE), None)]
+    [(uid, text, buttons)] = bot_client.sent
+    assert (uid, text) == (1, t("shop_price_drop", "en", product="airpods pro 3", shop="Coolblue", price=199.0,
+                                old_price=211.0, url=COOLBLUE))
+    assert button_data(buttons) == ["prod:chart:7", "prod:card:7"]
     with db_session_factory() as session:
         assert session.get(ShopLink, 3).last_price == 199.0
         assert [h.price for h in session.query(PriceHistory)] == [199.0]

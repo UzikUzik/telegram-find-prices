@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_
 from sqlalchemy.orm import sessionmaker
-from telethon import TelegramClient, events
+from telethon import Button, TelegramClient, events
 from telethon.errors import RPCError
 from telethon.tl.functions.bots import SetBotCommandsRequest
 from telethon.tl.types import BotCommand, BotCommandScopeUsers
@@ -39,7 +39,10 @@ from models import (
 )
 from price_chart import RECENT_DAYS, PriceStats, load_series, price_stats, render_chart
 from price_parser import parse_target_price
+from product_cards import Action, ProductCards, card_buttons, target_label
+from product_cards import data as button_data
 from prompts import NO_KEYWORDS, SKIP_KEYWORDS, YES_KEYWORDS, conversation
+from shop_checker import ShopPriceChecker
 from shop_prices import SHOPS, ShopPageError, fetch_price, first_shop_url
 from translations import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, t
 
@@ -95,10 +98,6 @@ def parse_channel_ref(text: str) -> tuple[ChannelRef, str | None]:
     if _CHANNEL_RE.fullmatch(ref):
         return ChannelRef.USERNAME, ref
     return ChannelRef.INVALID_USERNAME, None
-
-
-def _price_label(target_price: float | None, lang: str) -> str:
-    return f"≤{target_price:.2f}" if target_price else t("any_price", lang)
 
 
 def _command_argument(event) -> str:
@@ -243,6 +242,16 @@ class BotCommands:
 
         return handler
 
+    async def _button_gate(self, event) -> CommandContext | None:
+        """The authorized user who pressed a button, registered like a command's sender; None after refusing."""
+        sender = await self._identify(event)
+        if sender is None or not self._is_authorized(sender.user_id):
+            log.warning("Product button pressed by unauthorized user_id=%s: refused", event.sender_id)
+            await event.answer(t("not_authorized", sender.lang if sender else DEFAULT_LANGUAGE))
+            return None
+        self._register(sender)
+        return sender
+
     def _command(self, name: str) -> Callable[[CommandFlow], CommandFlow]:
         """Register a flow for /name behind the gate."""
 
@@ -289,13 +298,17 @@ class BotCommands:
         self._command_names: list[str] = []
         # Telegram usernames are case-insensitive; a command for another bot matches nothing
         self._addressed_to_me = rf"(?i:@{re.escape(bot_username)})?" if bot_username else ""
+        self.product_cards = ProductCards(self.bot_client, self._session_factory, self._button_gate, self.send_chart,
+                                          ShopPriceChecker(self.bot_client, self._session_factory).check_link)
+        self.product_cards.register()
 
         @self._command("start")
         async def start_command(event, ctx):
 
             log.info("/start from id=%s username=%s first_name=%s", ctx.user_id, ctx.username, ctx.first_name)
             welcome = "welcome" if self.client_commands is not None else "welcome_shops"
-            await event.respond(t(welcome, ctx.lang, name=ctx.display_name))
+            await event.respond(t(welcome, ctx.lang, name=ctx.display_name),
+                                buttons=[[Button.inline(t("button_my_products", ctx.lang), button_data(Action.LIST))]])
             # The owner's /start reads the Channel folder now, not at the next poll
             if self.channel_folder and ctx.user_id == await self.client_commands.owner_id():
                 count = await self.channel_folder.sync()
@@ -489,7 +502,7 @@ class BotCommands:
                 session.commit()
 
             log.info("/watch '%s' asin=%s target=%s category=%s from user_id=%s", product_name, asin, target_price, category, ctx.user_id)
-            price_info = t("watch_price_info", ctx.lang, price=_price_label(target_price, ctx.lang))
+            price_info = t("watch_price_info", ctx.lang, price=target_label(target_price, ctx.lang))
             cat_info = f" [{category}]" if category else ""
             await event.respond(t("watch_active", ctx.lang, product=product_name, price_info=price_info, cat_info=cat_info))
 
@@ -560,29 +573,13 @@ class BotCommands:
 
             log.info("/track %s (%s %.2f) -> product %s from user_id=%s", url, found.shop, found.price, product_id, ctx.user_id)
             await event.respond(t("track_active", ctx.lang, product=name, shop=found.shop, price=found.price,
-                                  target=_price_label(target, ctx.lang)))
+                                  target=target_label(target, ctx.lang)),
+                                buttons=card_buttons(product_id, ctx.lang, has_links=True))
 
         @self._command("list_products")
         async def list_products_command(event, ctx):
 
-            with self._session_factory() as session:
-                products = session.query(Product).filter_by(user_id=ctx.user_id).all()
-
-                if not products:
-                    await event.respond(t("no_products", ctx.lang))
-                    return
-
-                links = session.query(ShopLink).filter(ShopLink.user_id == ctx.user_id).all()
-                lines = []
-                for i, p in enumerate(products, 1):
-                    lines.append(f"{i}. {p.name} ({_price_label(p.target_price, ctx.lang)})")
-                    own = sorted((link for link in links if link.product_id == p.id),
-                                 key=lambda link: (link.last_price is None, link.last_price or 0))
-                    for link in own:
-                        price = f"{link.last_price:.2f}" if link.last_price is not None else t("no_price", ctx.lang)
-                        error = t("shop_link_error", ctx.lang) if link.last_error else ""
-                        lines.append(f"    {price} {link.shop}{error}")
-                await event.respond(t("your_products", ctx.lang, products="\n".join(lines)))
+            await self.product_cards.send_list(event, ctx)
 
         @self._command("unwatch")
         async def unwatch_command(event, ctx):
@@ -594,7 +591,7 @@ class BotCommands:
                     await event.respond(t("no_products_short", ctx.lang))
                     return
 
-                choices = [(f"{p.name} ({_price_label(p.target_price, ctx.lang)})", p) for p in products]
+                choices = [(f"{p.name} ({target_label(p.target_price, ctx.lang)})", p) for p in products]
 
             async with conversation(event, ctx, "/unwatch") as ask:
                 chosen = await ask.pick("unwatch_prompt", choices)

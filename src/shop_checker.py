@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from telethon import TelegramClient
 
 from models import MatchSource, PriceHistory, Product, ShopLink, User
+from product_cards import notification_buttons
 from shop_prices import ShopPageError, ShopPrice, fetch_price
 from translations import DEFAULT_LANGUAGE, t
 
@@ -101,9 +102,10 @@ class ShopPriceChecker:
             key = "shop_price_drop" if last_price is not None and found.price < last_price else "shop_price_target"
             text = t(key, lang, product=product.name, shop=link.shop, price=found.price,
                      old_price=last_price or 0.0, url=link.url)
-            uid = user.user_id
+            uid, product_id = user.user_id, product.id
         try:
-            await self.bot_client.send_message(uid, text, link_preview=False)
+            await self.bot_client.send_message(uid, text, link_preview=False,
+                                               buttons=notification_buttons(product_id, lang))
             log.info("Shop price notification sent to user_id=%s (link %s, %.2f)", uid, link_id, found.price)
         except Exception as e:
             log.error("Error sending shop price notification to %s: %s", uid, e)
