@@ -139,6 +139,7 @@ def test_channel_commands_off_without_user_client(monkeypatch, db_session_factor
 
     assert not set(bot._command_names) & bot_commands.CHANNEL_COMMANDS
     assert "track" in bot._command_names
+    assert "watch" not in bot._command_names
 
 
 def _seed_link(db_session_factory, last_price, target_price=None, paused=False):
