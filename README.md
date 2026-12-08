@@ -1,6 +1,72 @@
-# Telegram Find Prices
+# Telegram Find Prices (Belgian shops fork)
 
-Telegram bot that monitors channels and notifies you when a product you're looking for is mentioned, with optional price filtering.
+A Telegram bot that tracks product prices on Belgian shop websites and tells you when a price drops or reaches your target.
+
+This is a fork of [filippolmt/telegram-find-prices](https://github.com/filippolmt/telegram-find-prices) (MIT). The original bot watches Telegram deal channels. This fork adds **shop page tracking** (`/track`), and can run without the channel part, so no Telegram account login is needed.
+
+## Shop tracking
+
+1. Send `/track <product page link>`. The bot reads the current price from the page.
+2. Enter a target price, or `/skip` to get a message on every price drop.
+3. Track the same product in another shop and attach that link to the existing product. `/list_products` then shows each shop's price, cheapest first.
+
+Every link is rechecked every `SHOP_CHECK_MINUTES` (default 180). You get a message when the price drops, or when it reaches your target. Every change is kept in `/history`.
+
+Send the link in a new message. Telegram doesn't pass edited messages to the bot.
+
+### Shops
+
+Prices are read from the schema.org data (JSON-LD) that shops embed in their product pages.
+
+| Shop | Supported | From Railway (tested 2026-12-08) |
+|------|-----------|----------------------------------|
+| Coolblue (coolblue.be) | Yes | Works |
+| Alternate (alternate.be) | Yes | Works |
+| Vanden Borre (vandenborre.be) | Yes | Works |
+| Krëfel (krefel.be) | Yes | HTTP 500, under investigation (the error page is now logged) |
+| MediaMarkt (mediamarkt.be) | Yes | Blocked (HTTP 403). Works from a home connection |
+| Tweakers Pricewatch (tweakers.net) | Yes, gives the lowest price across its shops | Not tested yet |
+| bol.com | No | Blocks automated requests even from home. bol offers a partner API |
+| Fnac (fnac.be) | No | Blocks automated requests |
+| Amazon (amazon.com.be, amazon.de) | No | See below |
+
+Shops that block servers may work when the bot runs on a home server. The bot doesn't try to get around a shop's bot protection.
+
+**Amazon** isn't supported yet. Two options for later:
+- [Keepa API](https://keepa.com/) covers amazon.de, not amazon.com.be, from €49 a month. One product check costs about 1 token and includes the price history.
+- Amazon's own Creators API (the successor to the Product Advertising API) covers amazon.com.be. It's free, but needs an Amazon Associates account.
+
+## Create the bot
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and choose a name and a username ending in `bot`. BotFather replies with the **bot token**.
+2. Go to [my.telegram.org](https://my.telegram.org), log in, and open *API development tools*. Create an app to get **API_ID** and **API_HASH**. The bot library needs them even for a bot.
+3. Get your numeric Telegram user ID from [@userinfobot](https://t.me/userinfobot). It goes in `ALLOWED_USERS`, so only you can use the bot.
+
+## Deploy on Railway
+
+1. In [Railway](https://railway.app), create a project, choose *Deploy from GitHub repo*, and pick this repository. Railway builds the `Dockerfile`.
+2. Under **Variables**, add:
+
+   | Variable | Value |
+   |----------|-------|
+   | `BOT_TOKEN` | from @BotFather |
+   | `API_ID`, `API_HASH` | from my.telegram.org |
+   | `ALLOWED_USERS` | your numeric Telegram ID |
+   | `CHANNEL_MONITORING` | `false` (shop tracking only, no phone login) |
+   | `TIMEZONE` | `Europe/Brussels` |
+   | `RAILWAY_RUN_UID` | `0` (the image runs as a non-root user, and Railway volumes are owned by root) |
+   | `SHOP_CHECK_MINUTES` | optional, default `180`, minimum `30` |
+
+3. Attach a **volume** to the service with mount path `/app/data`. The SQLite database lives there. Without the volume, products and history are lost on every redeploy.
+4. In **Settings**, choose an EU region. Belgian shops are less likely to refuse a European address.
+5. No public domain is needed. The bot connects out to Telegram.
+6. Once it's deployed, send `/start` to your bot, then `/track` with a Coolblue link to check it works.
+
+If a shop fails, the bot replies "I couldn't read the price" with the HTTP status. Railway's logs show the shop's answer: server, page title and the start of the page.
+
+---
+
+The sections below are from the original project. They cover channel monitoring (`CHANNEL_MONITORING=true`, the default), which needs a Telegram account login.
 
 ## Features
 
@@ -9,8 +75,8 @@ Telegram bot that monitors channels and notifies you when a product you're looki
 - `/remove_channel` - Stop monitoring a channel: the owner's account leaves it. Other users file a request, as for `/add_channel`
 - `/list_channels` - Show the monitored channels, shared by every user, and your pending requests
 - `/requests` - Owner only: pending channel requests, each with Approve/Reject buttons (a rejection asks for a reason, sent to the requesters)
-- `/watch` - Add a product to monitor by name or Amazon product link (with optional target price and category); `/watch <name or link>` skips the first question. A product added by link also matches posts that link to it through Amazon short links (`link.amazon`, `amzn.to`, `amzn.eu`) or the `amzlink.to` shortener
-- `/track` - Track a product page in a supported shop (Coolblue, MediaMarkt, Krëfel, Vanden Borre, Alternate, Tweakers Pricewatch); `/track <link>` skips the first question. The page is rechecked every `SHOP_CHECK_MINUTES` (default 180) and you are notified when the price drops or reaches your target. Tracking the same product in another shop attaches the link to it
+- `/watch` - (channel monitoring only) Add a product to monitor by name or Amazon product link (with optional target price and category); `/watch <name or link>` skips the first question. A product added by link also matches posts that link to it through Amazon short links (`link.amazon`, `amzn.to`, `amzn.eu`) or the `amzlink.to` shortener
+- `/track` - Track a product page in a supported shop (see [Shops](#shops)); `/track <link>` skips the first question. The page is rechecked every `SHOP_CHECK_MINUTES` (default 180) and you are notified when the price drops or reaches your target. Tracking the same product in another shop attaches the link to it
 - `/list_products` - Show your monitored products, with each shop's last price, cheapest first
 - `/unwatch` - Remove a product from monitoring
 - `/history` - View price history for a product
@@ -171,6 +237,8 @@ src/
   channel_requests.py         # Channel requests waiting for the owner
   price_parser.py             # European price format parser
   scheduler.py                # Daily summary scheduler
+  shop_prices.py              # Shop product pages: allowlist, fetch, JSON-LD price extraction
+  shop_checker.py             # Periodic check of every shop link, notifications
   translations.py             # i18n: message translations (en/it)
 tests/
   conftest.py                 # Pytest fixtures
