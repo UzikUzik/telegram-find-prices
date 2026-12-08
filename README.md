@@ -6,7 +6,7 @@ This is a fork of [filippolmt/telegram-find-prices](https://github.com/filippolm
 
 ## Shop tracking
 
-1. Send `/add <product name>` and tap the right result, or send `/track <product page link>`. The bot reads the current price from the page.
+1. Send `/add <product name>`: the bot lists what Coolblue and Alternate have, each with its price. Untick the results you don't want, tap **Track**, and give one target price for all of them. Or send `/track <product page link>`. The bot reads the current price from each page.
 2. Enter a target price, or `/skip` to get a message on every price drop.
 3. Track the same product in another shop and attach that link to the existing product. `/list_products` then shows each shop's price, cheapest first.
 
@@ -77,7 +77,7 @@ The sections below are from the original project. They cover channel monitoring 
 - `/requests` - Owner only: pending channel requests, each with Approve/Reject buttons (a rejection asks for a reason, sent to the requesters)
 - `/watch` - (channel monitoring only) Add a product to monitor by name or Amazon product link (with optional target price and category); `/watch <name or link>` skips the first question. A product added by link also matches posts that link to it through Amazon short links (`link.amazon`, `amzn.to`, `amzn.eu`) or the `amzlink.to` shortener
 - `/track` - Track a product page in a supported shop (see [Shops](#shops)); `/track <link>` skips the first question. The page is rechecked every `SHOP_CHECK_MINUTES` (default 180) and you are notified when the price drops or reaches your target. Tracking the same product in another shop attaches the link to it
-- `/add` - Add a product by name: searches Coolblue, Alternate and Tweakers Pricewatch and offers the best matches as buttons; tapping one tracks it like `/track`. `/start` has an **Add by name** button too
+- `/add` - Add a product by name: searches Coolblue and Alternate and lists the results that match every word of the name, with their prices (accessories such as cases and screen protectors are left out unless you ask for them). The ones you keep ticked are tracked together as one product with one target price. `/start` has an **Add by name** button too. Tweakers is not searched: its search fails from Railway
 - `/list_products` - Show your monitored products, with each shop's last price, cheapest first, and a button per product. A product's card lists its shops (linked, cheapest marked ⭐) with buttons for **Chart**, **Check now** (reads every shop right away), **Set target** and **Remove**. Price alerts carry Chart and Product buttons too
 - `/unwatch` - Remove a product from monitoring
 - `/history` - View price history for a product

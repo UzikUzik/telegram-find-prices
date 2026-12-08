@@ -137,7 +137,7 @@ def chat_event(user_id, username="stranger", lang="en", first_name="Stranger"):
         event.replies.append(text)
         event.reply_buttons.append(button_data(buttons))
 
-    async def edit(text, buttons=None, parse_mode=None, link_preview=True):
+    async def edit(text=None, buttons=None, parse_mode=None, link_preview=True):
         event.edits.append((text, button_data(buttons)))
 
     event.respond = respond

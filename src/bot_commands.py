@@ -41,17 +41,13 @@ from price_chart import RECENT_DAYS, PriceStats, load_series, price_stats, rende
 from price_parser import parse_target_price
 from product_cards import Action, ProductCards, card_buttons, target_label
 from product_cards import data as button_data
+from product_search import ProductSearch
 from prompts import NO_KEYWORDS, SKIP_KEYWORDS, YES_KEYWORDS, conversation
 from shop_checker import ShopPriceChecker
 from shop_prices import SHOPS, ShopPageError, fetch_price, first_shop_url
-from shop_search import search
 from translations import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, t
 
 log = logging.getLogger(__name__)
-
-# Data of the search buttons: "search" asks for a product name, "pick:<n>" tracks the sender's n-th result
-_SEARCH_BUTTON = re.compile(rb"^(?:search|pick:(\d+))$")
-_MAX_RESULT_LABEL = 60
 
 # Data of the Approve/Reject buttons of a Channel request: "<decision>:<request id>"
 _REQUEST_BUTTON = re.compile(rf"^({'|'.join(Decision)}):(\d+)$".encode())
@@ -153,7 +149,6 @@ class BotCommands:
         if channel_folder:
             # A channel the owner moves in or out of the folder by hand answers the requests for it
             channel_folder.on_changed = self.channel_changes.answer_requests
-        self._search_results: dict[int, list] = {}  # user id -> their last search's results, for the pick buttons
         self._allowed_users = Config.ALLOWED_USERS
         self._allow_all = Config.ALLOW_ALL_USERS
 
@@ -271,46 +266,6 @@ class BotCommands:
 
         return register
 
-    async def _search(self, event, ctx: CommandContext, query: str) -> None:
-        """Search the product name in the shops and offer the results as buttons."""
-        await event.respond(t("search_searching", ctx.lang, query=query))
-        results, failed = await search(query)
-        log.info("Search from user_id=%s: %d results, failed: %s", ctx.user_id, len(results), failed or "none")
-        failed_note = "\n" + t("search_failed_shops", ctx.lang, shops=", ".join(failed)) if failed else ""
-        if not results:
-            await event.respond(t("search_none", ctx.lang, query=query) + failed_note)
-            return
-        self._search_results[ctx.user_id] = results
-        buttons = []
-        for i, result in enumerate(results):
-            price = f" · €{result.price:.2f}" if result.price is not None else ""
-            label = f"{result.shop} · {result.name}"
-            label = (label if len(label) <= _MAX_RESULT_LABEL else label[:_MAX_RESULT_LABEL - 1] + "…") + price
-            buttons.append([Button.inline(label, f"pick:{i}".encode())])
-        await event.respond(t("search_results", ctx.lang, query=query) + failed_note, buttons=buttons)
-
-    async def _search_button(self, event) -> None:
-        ctx = await self._button_gate(event)
-        if ctx is None:
-            return
-        index = _SEARCH_BUTTON.match(event.data).group(1)
-        if index is None:
-            await event.answer()
-            async with conversation(event, ctx, "/add") as ask:
-                query = await ask.text("add_ask_name")
-            if query:
-                await self._search(event, ctx, query)
-            return
-        results = self._search_results.get(ctx.user_id, [])
-        if int(index) >= len(results):
-            await event.answer(t("search_expired", ctx.lang))
-            return
-        await event.answer()
-        result = results[int(index)]
-        log.info("Search result picked by user_id=%s: %s", ctx.user_id, result.url)
-        async with conversation(event, ctx, "/add") as ask:
-            await self._track_url(event, ctx, ask, result.url)
-
     async def _track_url(self, event, ctx: CommandContext, ask, url: str) -> None:
         """Track a supported shop's product page: read it, attach it to a new or existing product, ask a target."""
         await event.respond(t("track_checking", ctx.lang))
@@ -406,7 +361,8 @@ class BotCommands:
         self.product_cards = ProductCards(self.bot_client, self._session_factory, self._button_gate, self.send_chart,
                                           ShopPriceChecker(self.bot_client, self._session_factory).check_link)
         self.product_cards.register()
-        self.bot_client.on(events.CallbackQuery(pattern=_SEARCH_BUTTON))(self._search_button)
+        self.product_search = ProductSearch(self.bot_client, self._session_factory, self._button_gate)
+        self.product_search.register()
 
         @self._command("start")
         async def start_command(event, ctx):
@@ -619,7 +575,7 @@ class BotCommands:
             async with conversation(event, ctx, "/add") as ask:
                 query = await ask.text("add_ask_name", given=_command_argument(event))
             if query:
-                await self._search(event, ctx, query)
+                await self.product_search.search(event, ctx, query)
 
         @self._command("track")
         async def track_command(event, ctx):
