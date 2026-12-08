@@ -52,13 +52,13 @@ def test_card_text_lists_shops_cheapest_first(db_session_factory):
     ]
 
 
-async def test_start_offers_my_products(monkeypatch, db_session_factory):
+async def test_start_offers_add_by_name_and_my_products(monkeypatch, db_session_factory):
     bot = registered_bot(monkeypatch, db_session_factory)
     event = conversation_event([])
 
     await bot.bot_client.dispatch("/start", event)
 
-    assert event.reply_buttons == [["prod:list"]]
+    assert event.reply_buttons == [["search", "prod:list"]]
 
 
 async def test_open_shows_the_card_in_place(monkeypatch, db_session_factory):

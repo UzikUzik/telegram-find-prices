@@ -156,7 +156,7 @@ async def test_blocked_page(monkeypatch):
 
 
 async def test_unsupported_shop_is_never_requested(monkeypatch):
-    monkeypatch.setattr(shop_prices, "_get", lambda url: pytest.fail("requested"))
+    monkeypatch.setattr(shop_prices, "get_page", lambda url: pytest.fail("requested"))
 
     with pytest.raises(ShopPageError, match="not a supported shop"):
         await fetch_price("https://www.bol.com/be/nl/p/x/1/")

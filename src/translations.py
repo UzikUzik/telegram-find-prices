@@ -92,6 +92,16 @@ MESSAGES = {
         "history_empty": "No matches found for '{product}'.",
         "history_header": "History for '{product}' (last {count} matches):",
 
+        # /add
+        "command_add": "Add a product by name: search the shops and pick it",
+        "add_ask_name": "Which product are you looking for? Send its name, for example: airpods pro 3. (/cancel to abort)",
+        "button_add_by_name": "🔎 Add by name",
+        "search_searching": "Searching '{query}' in Coolblue, Alternate and Tweakers...",
+        "search_results": "Results for '{query}'. Tap the one to track:",
+        "search_none": "Nothing found for '{query}'. Try other words, or send /track with the product's link.",
+        "search_failed_shops": "Could not search in: {shops}.",
+        "search_expired": "These results are out of date: search again with /add.",
+
         # Product buttons
         "button_my_products": "📦 My products",
         "button_chart": "📈 Chart",
@@ -281,6 +291,16 @@ MESSAGES = {
         "history_prompt": "Di quale prodotto vuoi vedere lo storico?\n{items}\n\n/annulla per annullare",
         "history_empty": "Nessuna corrispondenza trovata per '{product}'.",
         "history_header": "Storico per '{product}' (ultime {count} corrispondenze):",
+
+        # /add
+        "command_add": "Aggiungi un prodotto per nome: cerca nei negozi e sceglilo",
+        "add_ask_name": "Quale prodotto cerchi? Invia il nome, per esempio: airpods pro 3. (/annulla per annullare)",
+        "button_add_by_name": "🔎 Aggiungi per nome",
+        "search_searching": "Cerco '{query}' su Coolblue, Alternate e Tweakers...",
+        "search_results": "Risultati per '{query}'. Tocca quello da seguire:",
+        "search_none": "Nessun risultato per '{query}'. Prova altre parole, o invia /track con il link del prodotto.",
+        "search_failed_shops": "Ricerca non riuscita su: {shops}.",
+        "search_expired": "Questi risultati non sono più validi: cerca di nuovo con /add.",
 
         # Product buttons
         "button_my_products": "📦 I miei prodotti",
