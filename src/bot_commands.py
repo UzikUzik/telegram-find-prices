@@ -45,8 +45,9 @@ log = logging.getLogger(__name__)
 _REQUEST_BUTTON = re.compile(rf"^({'|'.join(Decision)}):(\d+)$".encode())
 
 
-# Commands that need the user client (channel monitoring); not registered when it is off
-CHANNEL_COMMANDS = {"add_channel", "list_channels", "requests", "remove_channel"}
+# Commands that need the user client (channel monitoring), /watch included: it matches channel posts only.
+# Not registered when it is off
+CHANNEL_COMMANDS = {"add_channel", "list_channels", "requests", "remove_channel", "watch"}
 
 _CHANNEL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{3,31}$")
 _INVITE_HASH_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
