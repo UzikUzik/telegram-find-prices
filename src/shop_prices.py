@@ -101,6 +101,8 @@ def _get(url: str) -> str:
                 charset = response.headers.get_content_charset() or "utf-8"
                 return response.read(_MAX_BYTES).decode(charset, errors="replace")
         except HTTPError as e:
+            if e.code not in (301, 302, 303, 307, 308):
+                _log_error_page(url, e)
             e.close()
             if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
                 url = urljoin(url, e.headers["Location"])
@@ -109,6 +111,18 @@ def _get(url: str) -> str:
         except (URLError, TimeoutError, OSError) as e:
             raise ShopPageError(f"connection failed: {type(e).__name__}") from None
     raise ShopPageError("too many redirects")
+
+
+def _log_error_page(url: str, error: HTTPError) -> None:
+    """Log what the shop answered with an error status, to tell its own error page from a bot block."""
+    try:
+        body = error.read(2000).decode("utf-8", errors="replace")
+    except OSError:
+        body = ""
+    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
+    log.warning("Shop page %s: HTTP %s, server=%s, title=%r, body starts %r", url, error.code,
+                error.headers.get("Server") if error.headers else None,
+                title.group(1).strip()[:120] if title else None, " ".join(body.split())[:300])
 
 
 class _JsonLdScripts(HTMLParser):
