@@ -160,3 +160,22 @@ async def test_unsupported_shop_is_never_requested(monkeypatch):
 
     with pytest.raises(ShopPageError, match="not a supported shop"):
         await fetch_price("https://www.bol.com/be/nl/p/x/1/")
+
+
+async def test_error_page_is_logged(monkeypatch, caplog):
+    from email.message import Message
+    from urllib.error import HTTPError
+
+    headers = Message()
+    headers["Server"] = "AkamaiGHost"
+
+    def open_(request, timeout):
+        body = io.BytesIO(b"<html><head><title>Oops</title></head><body>Something went wrong</body></html>")
+        raise HTTPError(request.full_url, 500, "Internal Server Error", headers, body)
+
+    monkeypatch.setattr(shop_prices._opener, "open", open_)
+
+    with pytest.raises(ShopPageError, match="HTTP 500"):
+        await fetch_price("https://www.krefel.be/nl/p/1-x")
+    assert "HTTP 500, server=AkamaiGHost, title='Oops'" in caplog.text
+    assert "Something went wrong" in caplog.text
