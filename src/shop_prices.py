@@ -90,7 +90,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _opener = urllib.request.build_opener(_NoRedirect)
 
 
-def _get(url: str) -> str:
+def get_page(url: str) -> str:
     """The page's HTML, following redirects only within supported shops."""
     for _ in range(MAX_HOPS + 1):
         if not shop_of(url):
@@ -230,5 +230,5 @@ async def fetch_price(url: str) -> ShopPrice:
     shop = shop_of(url)
     if not shop:
         raise ShopPageError("not a supported shop")
-    html = await asyncio.to_thread(_get, url)
+    html = await asyncio.to_thread(get_page, url)
     return extract_price(html, shop, url)

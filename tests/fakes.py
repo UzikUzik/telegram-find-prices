@@ -130,12 +130,24 @@ def sender_event(user_id, username="stranger", lang="en", first_name="Stranger")
 def chat_event(user_id, username="stranger", lang="en", first_name="Stranger"):
     event = sender_event(user_id, username, lang, first_name)
     event.replies = []
+    event.reply_buttons = []  # The buttons of each reply (None without), in step with replies
+    event.edits = []  # (text, buttons) of each edit of the pressed message
 
-    async def respond(text):
+    async def respond(text, buttons=None, parse_mode=None, link_preview=True, file=None):
         event.replies.append(text)
+        event.reply_buttons.append(button_data(buttons))
+
+    async def edit(text, buttons=None, parse_mode=None, link_preview=True):
+        event.edits.append((text, button_data(buttons)))
 
     event.respond = respond
+    event.edit = edit
     return event
+
+
+def button_data(rows) -> list[str] | None:
+    """The data of every inline button of a message, in order; None without buttons."""
+    return [b.type.data.decode() for row in rows for b in row] if rows else None
 
 
 def conversation_event(answers, user_id=1, username="owner", lang="en"):
@@ -189,7 +201,7 @@ class FakeBotClient:
         self.requests.append(request)
         return True
 
-    async def send_message(self, user_id, text, buttons=None, parse_mode=None, link_preview=True):
+    async def send_message(self, user_id, text, buttons=None, parse_mode=None, link_preview=True, file=None):
         self.sent.append((user_id, text, buttons))
 
     def on(self, builder):

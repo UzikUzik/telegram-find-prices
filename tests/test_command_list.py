@@ -9,7 +9,7 @@ from telethon.tl.types import BotCommandScopeUsers
 from tests.fakes import registered_bot
 from translations import t
 
-REGISTERED = ["start", "add_channel", "list_channels", "requests", "remove_channel", "watch", "track", "list_products",
+REGISTERED = ["start", "add_channel", "list_channels", "requests", "remove_channel", "watch", "add", "track", "list_products",
               "unwatch", "history", "chart", "pause", "resume", "stats", "list_categories"]
 
 
