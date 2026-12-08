@@ -10,7 +10,8 @@ Telegram bot that monitors channels and notifies you when a product you're looki
 - `/list_channels` - Show the monitored channels, shared by every user, and your pending requests
 - `/requests` - Owner only: pending channel requests, each with Approve/Reject buttons (a rejection asks for a reason, sent to the requesters)
 - `/watch` - Add a product to monitor by name or Amazon product link (with optional target price and category); `/watch <name or link>` skips the first question. A product added by link also matches posts that link to it through Amazon short links (`link.amazon`, `amzn.to`, `amzn.eu`) or the `amzlink.to` shortener
-- `/list_products` - Show your monitored products
+- `/track` - Track a product page in a supported shop (Coolblue, MediaMarkt, Krëfel, Vanden Borre, Alternate, Tweakers Pricewatch); `/track <link>` skips the first question. The page is rechecked every `SHOP_CHECK_MINUTES` (default 180) and you are notified when the price drops or reaches your target. Tracking the same product in another shop attaches the link to it
+- `/list_products` - Show your monitored products, with each shop's last price, cheapest first
 - `/unwatch` - Remove a product from monitoring
 - `/history` - View price history for a product
 - `/pause` - Pause notifications
@@ -60,6 +61,8 @@ ALLOWED_USERS=12345678
 Use a separate bot (its own `BOT_TOKEN`) for local development, so a local instance never runs alongside the production one on the same bot.
 
 `CHANNEL_FOLDER` (optional) names a Telegram folder of the owner's account (the user client's): it holds exactly the monitored channels. The owner's `/add_channel` and `/remove_channel`, and approved requests, add the channel to it or take it out; a channel the owner moves in or out by hand in Telegram starts or stops being monitored (the account does not leave it). Only the channels listed in the folder count, not its rules (e.g. "all channels"). Without it, users cannot file channel requests and the monitored channels are those the owner adds with `/add_channel`. The owner must be listed in `ALLOWED_USERS`: while nobody is owner, the folder is not read and the monitored channels stay as they are. The folder is read at startup, when the owner sends `/start`, whenever the folder changes, and every 10 minutes. A folder holds at most 100 chats (200 with Premium): when it is full, adding a channel fails and the owner is told.
+
+`CHANNEL_MONITORING=false` runs the bot for shop tracking only: no user client, so no `PHONE_NUMBER` or session, and the channel commands are not registered. Prices are read from each shop page's schema.org JSON-LD; shops that block automated requests (bol.com, fnac.be, Amazon) are not supported.
 
 All available variables and their defaults are in [`src/config.py`](src/config.py).
 
