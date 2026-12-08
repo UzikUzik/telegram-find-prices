@@ -10,7 +10,7 @@ from tests.fakes import registered_bot
 from translations import t
 
 REGISTERED = ["start", "add_channel", "list_channels", "requests", "remove_channel", "watch", "track", "list_products",
-              "unwatch", "history", "pause", "resume", "stats", "list_categories"]
+              "unwatch", "history", "chart", "pause", "resume", "stats", "list_categories"]
 
 
 async def test_command_list_is_the_registered_commands_in_every_language(monkeypatch, db_session_factory):

@@ -10,7 +10,7 @@ This is a fork of [filippolmt/telegram-find-prices](https://github.com/filippolm
 2. Enter a target price, or `/skip` to get a message on every price drop.
 3. Track the same product in another shop and attach that link to the existing product. `/list_products` then shows each shop's price, cheapest first.
 
-Every link is rechecked every `SHOP_CHECK_MINUTES` (default 180). You get a message when the price drops, or when it reaches your target. Every change is kept in `/history`.
+Every link is rechecked every `SHOP_CHECK_MINUTES` (default 180). You get a message when the price drops, or when it reaches your target. Every change is kept in `/history`, and `/chart` draws it: one line per shop since you started tracking, with the cheapest price now, its lowest, highest and average, and a 🔥 when it is the lowest in 90 days. Charts start on the day a product is first tracked: there is no older history.
 
 Send the link in a new message. Telegram doesn't pass edited messages to the bot.
 
@@ -80,6 +80,7 @@ The sections below are from the original project. They cover channel monitoring 
 - `/list_products` - Show your monitored products, with each shop's last price, cheapest first
 - `/unwatch` - Remove a product from monitoring
 - `/history` - View price history for a product
+- `/chart` - Price chart of a tracked product (one line per shop, times in `TIMEZONE`), with the cheapest price's now, lowest, highest and average
 - `/pause` - Pause notifications
 - `/resume` - Resume notifications
 - `/stats` - View your statistics
