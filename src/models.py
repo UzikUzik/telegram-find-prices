@@ -127,10 +127,32 @@ class Product(Base):
                       default=lambda: datetime.now(timezone.utc).isoformat())
 
 
+class ShopLink(Base):
+    """A product's page in a supported shop (shop_prices.SHOPS), whose price is checked periodically."""
+    __tablename__ = "shop_links"
+    __table_args__ = (
+        UniqueConstraint("product_id", "url", name="uq_product_shop_link"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    product_id = Column(Integer, ForeignKey(
+        "products.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey(
+        "users.user_id", ondelete="CASCADE"), nullable=False, index=True)
+    shop = Column(String, nullable=False)
+    url = Column(String, nullable=False)  # Cleaned: no query string or fragment
+    last_price = Column(Float, nullable=True)
+    last_checked_at = Column(String, nullable=True)
+    last_error = Column(String, nullable=True)
+    added_at = Column(String, nullable=False,
+                      default=lambda: datetime.now(timezone.utc).isoformat())
+
+
 class MatchSource(StrEnum):
     """Where a match was found (stored in PriceHistory.source)."""
     REALTIME = "realtime"
     BACKFILL = "backfill"
+    SHOP = "shop"  # A shop page's price changed (ShopLink)
 
 
 class PriceHistory(Base):

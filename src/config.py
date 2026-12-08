@@ -81,3 +81,7 @@ class Config:
     DAILY_SUMMARY_HOUR = int(os.getenv("DAILY_SUMMARY_HOUR", "21"))
     # Name of the user client account's folder whose channels are monitored for that account; empty: off
     CHANNEL_FOLDER = os.getenv("CHANNEL_FOLDER", "").strip()
+    # Read Telegram channels with the owner's account (user client); "false": shop pages only, no account login
+    CHANNEL_MONITORING = os.getenv("CHANNEL_MONITORING", "true").strip().lower() != "false"
+    # Minutes between two checks of every shop link (/track)
+    SHOP_CHECK_MINUTES = max(30, int(os.getenv("SHOP_CHECK_MINUTES", "180")))

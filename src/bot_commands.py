@@ -5,6 +5,7 @@ Bot command handlers for Telegram bot interactions.
 import logging
 import re
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from enum import StrEnum
 from typing import Optional
 
@@ -27,12 +28,15 @@ from models import (
     Channel,
     ChannelInfo,
     ChannelRequestAction,
+    MatchSource,
     PriceHistory,
     Product,
+    ShopLink,
     User,
 )
 from price_parser import parse_target_price
 from prompts import NO_KEYWORDS, SKIP_KEYWORDS, YES_KEYWORDS, conversation
+from shop_prices import SHOPS, ShopPageError, fetch_price, first_shop_url
 from translations import DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES, t
 
 log = logging.getLogger(__name__)
@@ -40,6 +44,9 @@ log = logging.getLogger(__name__)
 # Data of the Approve/Reject buttons of a Channel request: "<decision>:<request id>"
 _REQUEST_BUTTON = re.compile(rf"^({'|'.join(Decision)}):(\d+)$".encode())
 
+
+# Commands that need the user client (channel monitoring); not registered when it is off
+CHANNEL_COMMANDS = {"add_channel", "list_channels", "requests", "remove_channel"}
 
 _CHANNEL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]{3,31}$")
 _INVITE_HASH_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
@@ -104,7 +111,7 @@ class BotCommands:
     def __init__(
         self,
         bot_client: TelegramClient,
-        client_commands: ClientCommands,
+        client_commands: ClientCommands | None,
         db_session_factory: sessionmaker,
         channel_folder: ChannelFolder | None = None,
     ):
@@ -216,6 +223,8 @@ class BotCommands:
         """Register a flow for /name behind the gate."""
 
         def register(flow: CommandFlow) -> CommandFlow:
+            if name in CHANNEL_COMMANDS and self.client_commands is None:
+                return flow  # Channel monitoring off: no user client to read channels with
             self._command_names.append(name)
             pattern = rf"^/{name}{self._addressed_to_me}(?:\s|$)"
             self.bot_client.on(events.NewMessage(pattern=pattern))(self._gate(flow))
@@ -247,7 +256,8 @@ class BotCommands:
         async def start_command(event, ctx):
 
             log.info("/start from id=%s username=%s first_name=%s", ctx.user_id, ctx.username, ctx.first_name)
-            await event.respond(t("welcome", ctx.lang, name=ctx.display_name))
+            welcome = "welcome" if self.client_commands is not None else "welcome_shops"
+            await event.respond(t(welcome, ctx.lang, name=ctx.display_name))
             # The owner's /start reads the Channel folder now, not at the next poll
             if self.channel_folder and ctx.user_id == await self.client_commands.owner_id():
                 count = await self.channel_folder.sync()
@@ -291,7 +301,6 @@ class BotCommands:
                 return
             await self.channel_changes.file(event, ctx, ChannelRequestAction.ADD, channel, invite_hash)
 
-        @self.bot_client.on(events.CallbackQuery(pattern=_REQUEST_BUTTON))
         async def request_button(event):
             sender = await self._owner_pressing(event)
             if sender is None:
@@ -302,6 +311,9 @@ class BotCommands:
                 await self.channel_changes.approve(event, sender, int(request_id))
             else:
                 await self._reject(event, sender, int(request_id))
+
+        if self.client_commands is not None:
+            self.bot_client.on(events.CallbackQuery(pattern=_REQUEST_BUTTON))(request_button)
 
         @self._command("list_channels")
         async def list_channels_command(event, ctx):
@@ -443,6 +455,75 @@ class BotCommands:
             cat_info = f" [{category}]" if category else ""
             await event.respond(t("watch_active", ctx.lang, product=product_name, price_info=price_info, cat_info=cat_info))
 
+        @self._command("track")
+        async def track_command(event, ctx):
+
+            async with conversation(event, ctx, "/track") as ask:
+                text = await ask.text("track_ask_link", given=_command_argument(event),
+                                      shops=", ".join(SHOPS.values()))
+                if text is None:
+                    return
+                url = first_shop_url(text)
+                if url is None:
+                    await event.respond(t("track_not_supported", ctx.lang, shops=", ".join(SHOPS.values())))
+                    return
+
+                await event.respond(t("track_checking", ctx.lang))
+                try:
+                    found = await fetch_price(url)
+                except ShopPageError as e:
+                    log.warning("/track %s from user_id=%s: %s", url, ctx.user_id, e)
+                    await event.respond(t("track_page_error", ctx.lang, error=str(e)))
+                    return
+
+                page_name = (found.name or url.rstrip("/").rsplit("/", 1)[-1]).lower()
+                with self._session_factory() as session:
+                    products = session.query(Product).filter_by(user_id=ctx.user_id).order_by(Product.id).all()
+                    choices = [(p.name, p.id) for p in products if p.name != page_name]
+                    same_name = next((p.id for p in products if p.name == page_name), None)
+
+                product_id = same_name
+                if product_id is None and choices:
+                    # Same product in another shop: one product, several links, compared in /list_products
+                    product_id = await ask.pick("track_pick_product",
+                                                [(t("track_new_product", ctx.lang, name=page_name), 0)] + choices)
+                    if product_id is None:
+                        return
+
+                target_price = None
+                if not product_id:
+                    price_text = await ask.text("track_ask_price", price=found.price)
+                    if price_text is None:
+                        return
+                    if price_text.lower() not in SKIP_KEYWORDS:
+                        target_price = parse_target_price(price_text)
+                        if target_price is None:
+                            await event.respond(t("watch_invalid_price", ctx.lang))
+                            return
+
+            with self._session_factory() as session:
+                if not product_id:
+                    product = Product(user_id=ctx.user_id, name=page_name, target_price=target_price)
+                    session.add(product)
+                    session.flush()
+                    product_id = product.id
+                product = session.get(Product, product_id)
+                if session.query(ShopLink).filter_by(product_id=product_id, url=url).first():
+                    await event.respond(t("track_already", ctx.lang, product=product.name, shop=found.shop))
+                    return
+                session.add(ShopLink(product_id=product_id, user_id=ctx.user_id, shop=found.shop, url=url,
+                                     last_price=found.price,
+                                     last_checked_at=datetime.now(timezone.utc).isoformat()))
+                session.add(PriceHistory(product_id=product_id, user_id=ctx.user_id, price=found.price,
+                                         channel=found.shop, message_text=found.name or product.name,
+                                         message_link=url, source=MatchSource.SHOP))
+                session.commit()
+                name, target = product.name, product.target_price
+
+            log.info("/track %s (%s %.2f) -> product %s from user_id=%s", url, found.shop, found.price, product_id, ctx.user_id)
+            await event.respond(t("track_active", ctx.lang, product=name, shop=found.shop, price=found.price,
+                                  target=_price_label(target, ctx.lang)))
+
         @self._command("list_products")
         async def list_products_command(event, ctx):
 
@@ -453,7 +534,16 @@ class BotCommands:
                     await event.respond(t("no_products", ctx.lang))
                     return
 
-                lines = [f"{i}. {p.name} ({_price_label(p.target_price, ctx.lang)})" for i, p in enumerate(products, 1)]
+                links = session.query(ShopLink).filter(ShopLink.user_id == ctx.user_id).all()
+                lines = []
+                for i, p in enumerate(products, 1):
+                    lines.append(f"{i}. {p.name} ({_price_label(p.target_price, ctx.lang)})")
+                    own = sorted((link for link in links if link.product_id == p.id),
+                                 key=lambda link: (link.last_price is None, link.last_price or 0))
+                    for link in own:
+                        price = f"{link.last_price:.2f}" if link.last_price is not None else t("no_price", ctx.lang)
+                        error = t("shop_link_error", ctx.lang) if link.last_error else ""
+                        lines.append(f"    {price} {link.shop}{error}")
                 await event.respond(t("your_products", ctx.lang, products="\n".join(lines)))
 
         @self._command("unwatch")

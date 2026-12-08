@@ -189,7 +189,7 @@ class FakeBotClient:
         self.requests.append(request)
         return True
 
-    async def send_message(self, user_id, text, buttons=None, parse_mode=None):
+    async def send_message(self, user_id, text, buttons=None, parse_mode=None, link_preview=True):
         self.sent.append((user_id, text, buttons))
 
     def on(self, builder):
