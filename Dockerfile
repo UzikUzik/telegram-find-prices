@@ -9,18 +9,15 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 
 WORKDIR /app
 
-# Install dependencies only (cacheable layer, unchanged when only source code changes)
-RUN --mount=type=cache,target=/root/.cache/uv \
-    --mount=type=bind,source=uv.lock,target=uv.lock \
-    --mount=type=bind,source=pyproject.toml,target=pyproject.toml \
-    uv sync --frozen --no-install-project
+# Install dependencies only (cacheable layer, unchanged when only source code changes).
+# No BuildKit cache mounts: Railway rejects them unless their id carries its service id
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-install-project
 
 # Copy source and complete project installation
-COPY pyproject.toml uv.lock ./
 COPY src/ src/
 COPY tests/ tests/
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen
+RUN uv sync --frozen
 
 # Stage 2: lightweight final image (no uv or build cache)
 FROM python:3.15-slim
