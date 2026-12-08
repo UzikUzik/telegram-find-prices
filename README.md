@@ -10,7 +10,7 @@ This is a fork of [filippolmt/telegram-find-prices](https://github.com/filippolm
 2. Enter a target price, or `/skip` to get a message on every price drop.
 3. Track the same product in another shop and attach that link to the existing product. `/list_products` then shows each shop's price, cheapest first.
 
-Every link is rechecked every `SHOP_CHECK_MINUTES` (default 180). You get a message when the price drops, or when it reaches your target. Every change is kept in `/history`, and `/chart` draws it: one line per shop since you started tracking, with the cheapest price now, its lowest, highest and average, and a 🔥 when it is the lowest in 90 days. Charts start on the day a product is first tracked: there is no older history.
+Every link is rechecked every `SHOP_CHECK_MINUTES` (default 180). You get a message when the price reaches your target. Without a target, the product card's **Change alerts** button picks what notifies you: every drop (default), drops of 5% or more, drops of 10% or more, or only new 90-day lows (the cheapest price across shops). Drop messages show the drop in %, and a 🔥 when the product is at its lowest in 90 days. When a shop's page says the product was out of stock and it comes back, you get a **back in stock** message; the card marks shops that are out of stock. Every change is kept in `/history`, and `/chart` draws it: one line per shop since you started tracking, with the cheapest price now, its lowest, highest and average, and a 🔥 when it is the lowest in 90 days. Charts start on the day a product is first tracked: there is no older history.
 
 Send the link in a new message. Telegram doesn't pass edited messages to the bot.
 

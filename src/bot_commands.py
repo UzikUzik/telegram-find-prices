@@ -368,7 +368,7 @@ class BotCommands:
         log.info("/track %s (%s %.2f) -> product %s from user_id=%s", url, found.shop, found.price, product_id, ctx.user_id)
         await event.respond(t("track_active", ctx.lang, product=name, shop=found.shop, price=found.price,
                               target=target_label(target, ctx.lang)),
-                            buttons=card_buttons(product_id, ctx.lang, has_links=True))
+                            buttons=card_buttons(product_id, ctx.lang, has_links=True, has_target=target is not None))
 
     async def send_chart(self, event, lang: str, product: Product) -> None:
         """Reply with the product's price chart and its statistics as the caption."""
