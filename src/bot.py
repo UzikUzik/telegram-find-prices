@@ -31,6 +31,7 @@ from database import (
     run_migrations,
 )
 from scheduler import DailySummaryScheduler
+from shop_checker import ShopPriceChecker
 
 
 def create_client(session_name: str, api_id: int, api_hash: str, session_string: str = "", lang_code: str = "en") -> TelegramClient:
@@ -73,9 +74,14 @@ async def main():
     run_migrations()
 
     bot_client = create_client(bot_session_name, api_id, api_hash)
-    client = create_client(client_session_name, api_id, api_hash, session_string=cf.CLIENT_SESSION_STRING)
-    client_commands = ClientCommands(client, SessionLocal, bot_client)
-    channel_folder = ChannelFolder(client, client_commands, cf.CHANNEL_FOLDER) if cf.CHANNEL_FOLDER else None
+    client = client_commands = channel_folder = None
+    if cf.CHANNEL_MONITORING:
+        client = create_client(client_session_name, api_id, api_hash, session_string=cf.CLIENT_SESSION_STRING)
+        client_commands = ClientCommands(client, SessionLocal, bot_client)
+        if cf.CHANNEL_FOLDER:
+            channel_folder = ChannelFolder(client, client_commands, cf.CHANNEL_FOLDER)
+    else:
+        log.info("CHANNEL_MONITORING=false: shop pages only, no user client")
     bot_commands = BotCommands(bot_client, client_commands, SessionLocal, channel_folder)
 
     try:
@@ -93,12 +99,15 @@ async def main():
         log.error("API_ID or API_HASH is invalid. Check your credentials at my.telegram.org and update .env")
         return
 
-    if not await user_client_ready(client):
-        return
-    log.info("Client started!")
-    migrate_to_shared_channels(await client_commands.owner_id())
-    ChannelListener(client, bot_client, SessionLocal).register()
-    log.info("Channel listener active!")
+    if client is not None:
+        if not await user_client_ready(client):
+            return
+        log.info("Client started!")
+        migrate_to_shared_channels(await client_commands.owner_id())
+        ChannelListener(client, bot_client, SessionLocal).register()
+        log.info("Channel listener active!")
+
+    ShopPriceChecker(bot_client, SessionLocal, interval_minutes=cf.SHOP_CHECK_MINUTES).start()
 
     # Start daily summary scheduler
     scheduler = DailySummaryScheduler(
@@ -113,7 +122,8 @@ async def main():
         await channel_folder.sync()
 
     await bot_client.run_until_disconnected()
-    await client.disconnect()
+    if client is not None:
+        await client.disconnect()
 
 if __name__ == "__main__":
     asyncio.run(main())

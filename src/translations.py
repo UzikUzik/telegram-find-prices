@@ -15,6 +15,19 @@ MESSAGES = {
         "command_remove_channel": "Remove a channel from monitoring",
         "command_watch": "Add a product to monitor",
         "command_list_products": "Show your monitored products",
+        "command_track": "Track a product page in a shop",
+        "track_ask_link": "Send the link of the product page. Supported shops: {shops}. (type /cancel to abort)",
+        "track_not_supported": "That is not a product link from a supported shop. Supported shops: {shops}.",
+        "track_checking": "Reading the price...",
+        "track_page_error": "I couldn't read the price from that page ({error}). Try again later with /track.",
+        "track_pick_product": "Is this a new product, or the same product as one you already follow?\n{items}",
+        "track_new_product": "New product: {name}",
+        "track_ask_price": "Current price: {price:.2f}.\nAt what price do you want to be notified? Enter a price, or /skip to be notified of every price drop.",
+        "track_already": "You already track '{product}' at {shop}.",
+        "track_active": "Tracking '{product}' at {shop}: now {price:.2f}, notify {target}. Prices are checked every few hours.",
+        "shop_link_error": " (last check failed)",
+        "shop_price_drop": "Price drop: '{product}' at {shop} is now {price:.2f} (was {old_price:.2f})\n{url}",
+        "shop_price_target": "Target price reached: '{product}' at {shop} is {price:.2f}\n{url}",
         "command_unwatch": "Remove a product from monitoring",
         "command_history": "View price history for a product",
         "command_pause": "Pause notifications",
@@ -32,6 +45,7 @@ MESSAGES = {
 
         # /start
         "welcome": "Hi {name}, welcome! Use /watch to follow a product, also in one message: /watch <name or Amazon link>. /list_channels shows the channels monitored for everyone.",
+        "welcome_shops": "Hi {name}, welcome! Send /track with a product link from a shop to follow its price. /list_products shows your products and their prices in each shop.",
         "folder_channels_monitored": "Channels monitored from your Telegram folder «{folder}»: {count}. Channels you add to it or remove from it follow within 10 minutes.",
 
         # /add_channel
@@ -153,6 +167,19 @@ MESSAGES = {
         "command_remove_channel": "Togli un canale dal monitoraggio",
         "command_watch": "Aggiungi un prodotto da monitorare",
         "command_list_products": "Mostra i tuoi prodotti monitorati",
+        "command_track": "Segui la pagina di un prodotto in un negozio",
+        "track_ask_link": "Invia il link della pagina del prodotto. Negozi supportati: {shops}. (scrivi /annulla per annullare)",
+        "track_not_supported": "Non è il link di un prodotto di un negozio supportato. Negozi supportati: {shops}.",
+        "track_checking": "Leggo il prezzo...",
+        "track_page_error": "Non riesco a leggere il prezzo da quella pagina ({error}). Riprova più tardi con /track.",
+        "track_pick_product": "È un nuovo prodotto, o lo stesso di uno che segui già?\n{items}",
+        "track_new_product": "Nuovo prodotto: {name}",
+        "track_ask_price": "Prezzo attuale: {price:.2f}.\nA quale prezzo vuoi essere notificato? Inserisci un prezzo, o /salta per essere notificato a ogni ribasso.",
+        "track_already": "Segui già '{product}' su {shop}.",
+        "track_active": "Seguo '{product}' su {shop}: ora {price:.2f}, notifica {target}. I prezzi vengono controllati ogni qualche ora.",
+        "shop_link_error": " (ultimo controllo fallito)",
+        "shop_price_drop": "Ribasso: '{product}' su {shop} ora costa {price:.2f} (prima {old_price:.2f})\n{url}",
+        "shop_price_target": "Prezzo obiettivo raggiunto: '{product}' su {shop} costa {price:.2f}\n{url}",
         "command_unwatch": "Togli un prodotto dal monitoraggio",
         "command_history": "Storico prezzi di un prodotto",
         "command_pause": "Metti in pausa le notifiche",
@@ -170,6 +197,7 @@ MESSAGES = {
 
         # /start
         "welcome": "Ciao {name}, benvenuto! Usa /watch per seguire un prodotto, anche in un solo messaggio: /watch <nome o link Amazon>. /list_channels mostra i canali monitorati per tutti.",
+        "welcome_shops": "Ciao {name}, benvenuto! Invia /track con il link di un prodotto di un negozio per seguirne il prezzo. /list_products mostra i tuoi prodotti e i loro prezzi in ogni negozio.",
         "folder_channels_monitored": "Canali monitorati dal tuo folder Telegram «{folder}»: {count}. I canali che aggiungi o togli dal folder vengono aggiornati entro 10 minuti.",
 
         # /add_channel
